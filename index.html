@@ -1,0 +1,70 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#2e7d32"><title>Minha Fazenda</title>
+<style>
+body{font-family:sans-serif;margin:0;background:#f1f5ef;padding-bottom:70px}
+header{background:#2e7d32;color:#fff;padding:14px;font-size:20px;font-weight:bold}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ccc}
+nav button{flex:1;padding:14px 2px;border:0;background:#fff;font-size:13px}
+nav button.on{background:#c8e6c9;font-weight:bold}
+main{padding:12px}
+.card{background:#fff;border-radius:10px;padding:12px;margin:8px 0;box-shadow:0 1px 3px #0002}
+input,select{width:100%;padding:12px;margin:4px 0;font-size:16px;box-sizing:border-box}
+.btn{background:#2e7d32;color:#fff;border:0;padding:14px;font-size:16px;width:100%;border-radius:8px;margin:6px 0}
+.red{color:#c62828}.grn{color:#2e7d32}small{color:#666}
+</style></head><body>
+<header>🐄 Minha Fazenda</header><main id="v"></main>
+<nav id="n"></nav>
+<script>
+const K='fazenda_db';
+let db=JSON.parse(localStorage.getItem(K)||'{"animais":[],"sanidade":[],"pesos":[],"fin":[]}');
+const save=()=>localStorage.setItem(K,JSON.stringify(db));
+const hoje=()=>new Date().toISOString().slice(0,10);
+const tabs={inicio:'🏠 Início',animais:'🐂 Animais',sanidade:'💉 Sanidade',pesos:'⚖️ Pesos',fin:'💰 Finanças'};
+let tab='inicio';
+const $=id=>document.getElementById(id);
+const nomeA=id=>{const a=db.animais.find(x=>x.id==id);return a?a.brinco+(a.nome?' - '+a.nome:''):'?'};
+const opts=()=>db.animais.map(a=>`<option value="${a.id}">${nomeA(a.id)}</option>`).join('');
+const brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+function nav(){$('n').innerHTML=Object.entries(tabs).map(([k,v])=>`<button class="${k==tab?'on':''}" onclick="tab='${k}';render()">${v}</button>`).join('')}
+function del(t,id){if(confirm('Excluir?')){db[t]=db[t].filter(x=>x.id!=id);save();render()}}
+function add(t,o){o.id=Date.now();db[t].push(o);save();render()}
+function val(i){return $(i).value}
+function render(){nav();const v=$('v');
+if(tab=='inicio'){
+ const rec=db.fin.filter(f=>f.tipo=='Receita').reduce((s,f)=>s+f.valor,0),cus=db.fin.filter(f=>f.tipo=='Custo').reduce((s,f)=>s+f.valor,0);
+ const prox=db.sanidade.filter(s=>s.proxima).sort((a,b)=>a.proxima.localeCompare(b.proxima)).slice(0,10);
+ v.innerHTML=`<div class="card"><b>${db.animais.length}</b> animais ativos<br>Receitas: <span class="grn">${brl(rec)}</span><br>Custos: <span class="red">${brl(cus)}</span><br>Saldo: <b>${brl(rec-cus)}</b></div>
+ <h3>Próximas doses/alertas</h3>${prox.map(s=>`<div class="card ${s.proxima<hoje()?'red':''}">${nomeA(s.animal)} - ${s.produto}<br><small>${s.proxima.split('-').reverse().join('/')}${s.proxima<hoje()?' (ATRASADO)':''}</small></div>`).join('')||'<small>Nenhum alerta</small>'}
+ <button class="btn" onclick="exp()">⬇️ Exportar backup (JSON)</button>
+ <button class="btn" onclick="expCsv()">⬇️ Exportar animais (CSV)</button>
+ <input type="file" id="imp" accept=".json" onchange="imp(this)">`}
+if(tab=='animais'){
+ v.innerHTML=`<div class="card"><input id="b" placeholder="Brinco / ID"><input id="nm" placeholder="Nome (opcional)">
+ <select id="es"><option>Bovino</option><option>Caprino</option><option>Ovino</option><option>Equino</option><option>Ave</option><option>Peixe</option></select>
+ <input id="rc" placeholder="Raça"><select id="sx"><option>Fêmea</option><option>Macho</option></select>
+ <input id="nc" type="date"><input id="lt" placeholder="Lote / piquete"><input id="pm" placeholder="Mãe (brinco)"><input id="pp" placeholder="Pai (brinco)">
+ <button class="btn" onclick="if(val('b'))add('animais',{brinco:val('b'),nome:val('nm'),especie:val('es'),raca:val('rc'),sexo:val('sx'),nasc:val('nc'),lote:val('lt'),mae:val('pm'),pai:val('pp')})">Salvar animal</button></div>`+
+ db.animais.map(a=>`<div class="card"><b>${a.brinco}</b> ${a.nome||''} <small>${a.especie} ${a.raca||''} ${a.sexo}</small><br><small>Nasc: ${a.nasc||'-'} | Lote: ${a.lote||'-'}</small><br><button onclick="del('animais',${a.id})">Excluir</button></div>`).join('')}
+if(tab=='sanidade'){
+ v.innerHTML=`<div class="card"><select id="an">${opts()}</select><select id="tp"><option>Vacina</option><option>Vermífugo</option><option>Tratamento</option><option>Inseminação</option><option>Diagnóstico de gestação</option></select>
+ <input id="pr" placeholder="Produto / observação"><label>Data</label><input id="dt" type="date" value="${hoje()}"><label>Próxima dose / previsão (parto, retorno)</label><input id="px" type="date"><input id="ca" type="number" placeholder="Carência (dias)">
+ <button class="btn" onclick="if(val('an'))add('sanidade',{animal:val('an'),tipo:val('tp'),produto:val('pr'),data:val('dt'),proxima:val('px'),carencia:val('ca')})">Salvar registro</button></div>`+
+ db.sanidade.slice().reverse().map(s=>`<div class="card"><b>${nomeA(s.animal)}</b> - ${s.tipo}: ${s.produto}<br><small>${s.data} ${s.proxima?'| Próx: '+s.proxima:''} ${s.carencia?'| Carência '+s.carencia+'d':''}</small><br><button onclick="del('sanidade',${s.id})">Excluir</button></div>`).join('')}
+if(tab=='pesos'){
+ v.innerHTML=`<div class="card"><select id="an">${opts()}</select><input id="kg" type="number" step="0.1" placeholder="Peso (kg)"><input id="dt" type="date" value="${hoje()}">
+ <button class="btn" onclick="if(val('an')&&val('kg'))add('pesos',{animal:val('an'),kg:+val('kg'),data:val('dt')})">Salvar pesagem</button></div>`+
+ db.animais.map(a=>{const p=db.pesos.filter(x=>x.animal==a.id).sort((x,y)=>x.data.localeCompare(y.data));if(!p.length)return'';
+ let gmd='';if(p.length>1){const d=(new Date(p.at(-1).data)-new Date(p[0].data))/864e5;if(d>0)gmd=` | GMD: ${((p.at(-1).kg-p[0].kg)/d).toFixed(2)} kg/dia`}
+ return`<div class="card"><b>${nomeA(a.id)}</b><br>${p.map(x=>x.data+': '+x.kg+'kg').join('<br>')}<br><b>${gmd}</b></div>`}).join('')}
+if(tab=='fin'){
+ v.innerHTML=`<div class="card"><select id="tp"><option>Custo</option><option>Receita</option></select><input id="ds" placeholder="Descrição (ração, venda...)"><input id="vl" type="number" step="0.01" placeholder="Valor R$">
+ <input id="lt" placeholder="Lote (opcional)"><input id="dt" type="date" value="${hoje()}"><button class="btn" onclick="if(val('vl'))add('fin',{tipo:val('tp'),desc:val('ds'),valor:+val('vl'),lote:val('lt'),data:val('dt')})">Salvar</button></div>`+
+ db.fin.slice().reverse().map(f=>`<div class="card ${f.tipo=='Custo'?'red':'grn'}"><b>${brl(f.valor)}</b> ${f.desc} <small>${f.data} ${f.lote||''}</small><br><button onclick="del('fin',${f.id})">Excluir</button></div>`).join('')}
+}
+function dl(n,c,t){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([c],{type:t}));a.download=n;a.click()}
+function exp(){dl('backup-fazenda.json',JSON.stringify(db),'application/json')}
+function expCsv(){dl('animais.csv','brinco;nome;especie;raca;sexo;nasc;lote\n'+db.animais.map(a=>[a.brinco,a.nome,a.especie,a.raca,a.sexo,a.nasc,a.lote].join(';')).join('\n'),'text/csv')}
+function imp(i){const r=new FileReader();r.onload=()=>{db=JSON.parse(r.result);save();render()};r.readAsText(i.files[0])}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+render();
+</script></body></html>
